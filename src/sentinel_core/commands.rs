@@ -113,10 +113,34 @@ fn allowed(sender: &Sender, look: &dyn Lookup, node: &str, default_level: u8) ->
     }
 }
 
-/// Every permission node defaults to operators: `sentinel.*` has `default: op` in the real
-/// plugin.yml and its children are granted through it (`npc.select` and `citizens.admin` are
-/// Citizens' and default to operators too). Bukkit's `op` is any operator, so the lowest level.
+/// Every node Sentinel declares defaults to operators: `sentinel.*` has `default: op` in the real
+/// plugin.yml and its children are granted through it (`npc.select` is declared by Sentinel at this
+/// level too; `citizens.admin` is Citizens', with Citizens' own `command-level`). Bukkit's `op` is
+/// any operator, so the lowest level.
 pub const NODE_LEVEL: u8 = 1;
+
+/// Nodes Sentinel asks but Citizens declares (its plugin.yml; Sentinel's declares only `sentinel.*`).
+/// Citizens is a required dependency, so the node is always declared, with Citizens' default
+/// (`command-level`); a second declaration with `NODE_LEVEL` would be refused with an error.
+pub const CITIZENS_NODES: &[&str] = &["citizens.admin"];
+
+/// Whether Sentinel declares `node` itself (false for the nodes it only asks, `CITIZENS_NODES`).
+pub fn declares(node: &str) -> bool {
+    !CITIZENS_NODES.contains(&node)
+}
+
+/// Every permission node Sentinel asks about: `sentinel.basic`, Citizens' `npc.select` and `citizens.admin`,
+/// and one `sentinel.<sub>` per subcommand (`sub_node`).
+pub fn node_names() -> Vec<String> {
+    let mut names = vec!["sentinel.basic".to_owned(), "npc.select".to_owned(), "citizens.admin".to_owned()];
+    // Several subcommands share one node (`sub_node`): each node is named once, so it is declared once.
+    for node in SUBCOMMANDS.iter().map(|s| sub_node(s.name)) {
+        if !names.contains(&node) {
+            names.push(node);
+        }
+    }
+    names
+}
 
 /// One subcommand as its `@Command` annotation declares it. `min` and `max` count the arguments
 /// including the subcommand word itself (`argsLength()`).
@@ -1330,6 +1354,15 @@ pub fn tab_complete(reg: &Registry, selected: Option<NpcId>, args: &[String]) ->
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_node_is_named_once() {
+        let names = super::node_names();
+        let mut unique = names.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(names.len(), unique.len(), "{names:?}");
+    }
+
     use super::*;
     use crate::sentinel_core::node::Node;
 
@@ -1360,6 +1393,17 @@ mod tests {
         let mut r = Registry::default();
         r.load(60, &Node::map());
         r
+    }
+
+    #[test]
+    fn citizens_admin_is_asked_but_left_to_citizens_to_declare() {
+        assert!(!declares("citizens.admin"));
+        assert!(declares("sentinel.basic") && declares("npc.select"));
+        for s in SUBCOMMANDS {
+            assert!(declares(&sub_node(s.name)), "{}", s.name);
+        }
+        // Still in the query list, so the grants map answers it.
+        assert!(node_names().contains(&"citizens.admin".to_owned()));
     }
 
     #[test]

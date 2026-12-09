@@ -705,17 +705,14 @@ fn level_name() -> String {
         .unwrap_or_else(|| "world".into())
 }
 
-/// Every permission node Sentinel asks about: `sentinel.basic`, Citizens' `npc.select` and `citizens.admin`,
-/// and one `sentinel.<sub>` per subcommand (`commands::sub_node`).
 /// `sentinel.basic`, the node the command itself asks.
 fn basic_node() -> PermissionNode {
     PermissionNode::new("sentinel.basic", PermissionValueType::Boolean)
 }
 
+/// Every permission node Sentinel asks about (`commands::node_names`).
 fn sentinel_node_names() -> Vec<String> {
-    let mut names = vec!["sentinel.basic".to_owned(), "npc.select".to_owned(), "citizens.admin".to_owned()];
-    names.extend(commands::SUBCOMMANDS.iter().map(|s| commands::sub_node(s.name)));
-    names
+    commands::node_names()
 }
 
 /// The sender's answer to every Sentinel node. A refused query (no such player, undeclared node) is a denial.
@@ -1102,8 +1099,8 @@ impl Hooks for Mod {
 
     fn permission_gather_nodes(&self, event: &mut PermissionGatherNodesEvent<'_>) {
         // Operator level 1 (any operator, Bukkit's `default: op`) is the default of every Sentinel node
-        // (`NODE_LEVEL` in sentinel_core::commands).
-        for name in sentinel_node_names() {
+        // (`NODE_LEVEL` in sentinel_core::commands). `citizens.admin` is only asked: Citizens declares it.
+        for name in sentinel_node_names().into_iter().filter(|n| commands::declares(n)) {
             let node = PermissionNode::new(name, PermissionValueType::Boolean);
             let _ = event.nodes.add(node, NodeDefault::Level(PermissionLevel::from_level(i32::from(commands::NODE_LEVEL))));
         }
