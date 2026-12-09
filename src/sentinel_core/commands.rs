@@ -133,7 +133,12 @@ pub fn declares(node: &str) -> bool {
 /// and one `sentinel.<sub>` per subcommand (`sub_node`).
 pub fn node_names() -> Vec<String> {
     let mut names = vec!["sentinel.basic".to_owned(), "npc.select".to_owned(), "citizens.admin".to_owned()];
-    names.extend(SUBCOMMANDS.iter().map(|s| sub_node(s.name)));
+    // Several subcommands share one node (`sub_node`): each node is named once, so it is declared once.
+    for node in SUBCOMMANDS.iter().map(|s| sub_node(s.name)) {
+        if !names.contains(&node) {
+            names.push(node);
+        }
+    }
     names
 }
 
@@ -1349,6 +1354,15 @@ pub fn tab_complete(reg: &Registry, selected: Option<NpcId>, args: &[String]) ->
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_node_is_named_once() {
+        let names = super::node_names();
+        let mut unique = names.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(names.len(), unique.len(), "{names:?}");
+    }
+
     use super::*;
     use crate::sentinel_core::node::Node;
 
